@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 import app.providers  # noqa: F401 — registers all providers on startup
-from app.api.routes import generation, health, jobs, media, understanding
+from app.api.routes import evaluation, generation, health, jobs, media, understanding
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.logging import configure_logging, get_logger
@@ -58,11 +58,34 @@ def create_app() -> FastAPI:
                     )
             except ValueError:
                 pass
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            while hasattr(exc, "exceptions") and getattr(exc, "exceptions"):
+                exc = exc.exceptions[0]
+            if isinstance(exc, AppError):
+                response = JSONResponse(
+                    status_code=exc.status_code,
+                    content={
+                        "success": False,
+                        "message": exc.message,
+                        "error": {"code": exc.error_code, "details": exc.details},
+                    },
+                )
+            else:
+                logger.exception("Unhandled exception in request processing: %s", exc)
+                response = JSONResponse(
+                    status_code=500,
+                    content={
+                        "success": False,
+                        "message": "An internal error occurred.",
+                        "error": {"code": "INTERNAL_ERROR", "details": {}},
+                    },
+                )
         response.headers["X-Request-ID"] = request_id
         return response
 
-    # CORS
+    # CORS – added after HTTP middleware so it wraps outer responses including errors
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.CORS_ORIGINS,
@@ -71,7 +94,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-    # Global exception handler for typed AppErrors
+    # Global exception handler for typed AppErrors (fallback)
     @app.exception_handler(AppError)
     async def app_error_handler(request: Request, exc: AppError):
         return JSONResponse(
@@ -83,7 +106,7 @@ def create_app() -> FastAPI:
             },
         )
 
-    # Catch-all for unexpected errors
+    # Catch-all for unexpected errors (fallback)
     @app.exception_handler(Exception)
     async def generic_error_handler(request: Request, exc: Exception):
         logger.exception("Unhandled exception: %s", exc)
@@ -105,6 +128,7 @@ def create_app() -> FastAPI:
     app.include_router(understanding.router, prefix=prefix)
     app.include_router(understanding.evidence_router, prefix=prefix)
     app.include_router(generation.router, prefix=prefix)
+    app.include_router(evaluation.router, prefix=prefix)
 
     return app
 

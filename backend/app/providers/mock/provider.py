@@ -36,10 +36,11 @@ class MockVisionProvider(VisionProvider):
                     ExtractedText(text="TEST", confidence=ConfidenceLevel.HIGH)
                 ],
                 estimated_setting="indoor",
-                scene_description="A test image in an indoor setting",
+                scene_description="A deterministic test image in an indoor setting",
                 activities=["presenting"],
                 provider="mock",
                 model_version="mock-v1",
+                execution_mode="mock",
             ))
         return observations
 
@@ -60,6 +61,7 @@ class MockVideoProvider(VideoUnderstandingProvider):
             total_duration_seconds=request.duration_seconds,
             provider="mock",
             model_version="mock-v1",
+            execution_mode="mock",
         )
 
 
@@ -82,6 +84,7 @@ class MockTranscriptionProvider(AudioTranscriptionProvider):
             detected_language="en",
             provider="mock",
             model_version="mock-v1",
+            execution_mode="mock",
         )
 
 
@@ -99,6 +102,7 @@ class MockAudioUnderstandingProvider(AudioUnderstandingProvider):
             general_summary="Deterministic test audio",
             provider="mock",
             model_version="mock-v1",
+            execution_mode="mock",
         )
 
 

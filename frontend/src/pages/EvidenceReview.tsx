@@ -25,10 +25,53 @@ export default function EvidenceReview() {
           <p className="mt-1 text-sm text-slate-500">{packageData.collection_type} collection · {packageData.evidence_items.length} evidence items</p>
         </div>
         <div className="flex gap-2">
-          <button className="btn-secondary" type="button" disabled={rebuild.isPending} onClick={() => rebuild.mutate()}><RefreshCw size={15} />Rebuild</button>
+          <button className="btn-secondary" type="button" disabled={rebuild.isPending} onClick={() => rebuild.mutate()}>
+            <RefreshCw size={15} />
+            {rebuild.isPending ? 'Retrying…' : packageData.processing_status === 'failed' || packageData.processing_status === 'partial' ? 'Retry understanding' : 'Rebuild evidence'}
+          </button>
           <Link className="btn-primary" to={`/studio/${collectionId}`}>Open Caption Studio</Link>
         </div>
       </div>
+
+      {rebuild.isError && (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          Could not retry understanding: {rebuild.error instanceof Error ? rebuild.error.message : 'The request failed.'}
+        </div>
+      )}
+
+      {(packageData.processing_status === 'failed' || packageData.processing_status === 'partial' ||
+        (packageData.provider_failures?.length ?? 0) > 0 || (packageData.errors?.length ?? 0) > 0) && (
+        <section
+          role="alert"
+          aria-label="Understanding processing status"
+          className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"
+        >
+          <div className="flex items-center gap-2 font-semibold">
+            <AlertTriangle size={17} />
+            {packageData.processing_status === 'failed' ? 'Understanding failed' : 'Understanding partially completed'}
+          </div>
+          {packageData.provider_failures && packageData.provider_failures.length > 0 && (
+            <ul className="mt-3 space-y-2">
+              {packageData.provider_failures.map((failure, index) => (
+                <li key={`${failure.modality}-${failure.provider}-${index}`}>
+                  <strong className="capitalize">{failure.modality.replace(/_/g, ' ')}</strong>
+                  {' — '}
+                  {failure.message}
+                  {failure.http_status != null && ` (HTTP ${failure.http_status})`}
+                  {` · ${failure.provider}/${failure.model_id} · ${failure.category}`}
+                  {failure.retryable && ' · retryable'}
+                </li>
+              ))}
+            </ul>
+          )}
+          {packageData.errors && packageData.errors.length > 0 && (
+            <ul className="mt-3 list-disc space-y-1 pl-5">
+              {packageData.errors.map((error, index) => <li key={`${error}-${index}`}>{error}</li>)}
+            </ul>
+          )}
+          <p className="mt-3">The uploaded media is retained. Use “Retry understanding” after the provider is available.</p>
+        </section>
+      )}
 
       {packageData.conflicts.length > 0 && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">

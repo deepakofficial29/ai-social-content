@@ -68,3 +68,8 @@ class FFprobeError(AppError):
 class DatabaseError(AppError):
     status_code = 500
     error_code = "DATABASE_ERROR"
+
+
+class EvaluationNotFoundError(AppError):
+    status_code = 404
+    error_code = "EVALUATION_NOT_FOUND"

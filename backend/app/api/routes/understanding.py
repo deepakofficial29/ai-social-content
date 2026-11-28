@@ -61,13 +61,56 @@ def start_understanding(collection_id: str, db: Session = Depends(get_db)):
 
     response_data = EvidenceResponse.from_evidence(evidence)
 
-    if evidence.processing_status == "failed":
+    if package.processing_status == "failed":
+        provider_failures = [
+            failure.model_dump(mode="json")
+            for failure in evidence.provider_failures
+        ]
+        if provider_failures:
+            is_provider_unavailable = any(
+                failure["retryable"]
+                or (failure["http_status"] is not None and failure["http_status"] >= 500)
+                or failure["category"] in {"rate_limit", "quota_exhausted"}
+                for failure in provider_failures
+            )
+            is_unconfigured = all(
+                failure["category"] == "configuration_error"
+                and failure["http_status"] is None
+                for failure in provider_failures
+            )
+            status_code = 503 if is_provider_unavailable else 422 if is_unconfigured else 502
+            error_code = (
+                "AI_PROVIDER_UNAVAILABLE"
+                if is_provider_unavailable
+                else "PROVIDER_NOT_CONFIGURED"
+                if is_unconfigured
+                else "AI_PROVIDER_FAILURE"
+            )
+            error_msg = (
+                "Understanding failed because one or more AI providers could not produce evidence."
+            )
+        else:
+            status_code = 422
+            error_code = "NO_EVIDENCE_PRODUCED"
+            error_msg = "Understanding produced no validated evidence."
         return JSONResponse(
-            status_code=422,
+            status_code=status_code,
             content=APIResponse.fail(
-                "Understanding pipeline failed",
-                "UNDERSTANDING_FAILED",
-                {"errors": evidence.processing_errors},
+                error_msg,
+                error_code,
+                {
+                    "errors": evidence.processing_errors,
+                    "collection_id": collection_id,
+                    "provider_failures": provider_failures,
+                    "missing_modalities": (
+                        package.quality.missing_modalities if package.quality else []
+                    ),
+                    "quality_status": (
+                        package.quality.overall_status.value if package.quality else None
+                    ),
+                    "asset_ids": package.asset_ids,
+                    "evidence": response_data.model_dump(mode="json"),
+                },
             ).model_dump(mode="json"),
         )
 

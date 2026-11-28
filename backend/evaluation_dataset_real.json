@@ -1,0 +1,17 @@
+[
+  {
+    "sample_id":"REAL_PENDING_001",
+    "media_type":"image",
+    "media_reference":"fixtures/real/pending/image-001.jpg",
+    "fixture_path":"fixtures/real/pending/image-001.jpg",
+    "license":"PENDING_LICENSE_VERIFICATION",
+    "source":"external",
+    "observable_facts":[],
+    "contextual_information":[],
+    "avoid_claims":[],
+    "expected_objective":"engagement",
+    "expected_audience":"general",
+    "evaluation_notes":"Placeholder only. Do not execute or report this sample until a licensed real fixture and human-authored facts are attached.",
+    "human_review_required":true
+  }
+]

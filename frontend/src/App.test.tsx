@@ -12,10 +12,25 @@ vi.mock('./api/generation', () => ({
   listGenerations: vi.fn().mockResolvedValue([]),
   getGenerationConfig: vi.fn().mockResolvedValue(undefined),
 }))
+vi.mock('./api/evaluation', () => ({
+  getEvaluationDataset: vi.fn().mockResolvedValue([]),
+  listEvaluationRuns: vi.fn().mockResolvedValue([]),
+  startEvaluation: vi.fn().mockResolvedValue({}),
+}))
 
 describe('application navigation', () => {
   it('renders the dashboard and primary navigation', async () => {
-    vi.spyOn(api, 'get').mockResolvedValue({ data: { success: true } } as never)
+    vi.spyOn(api, 'get').mockResolvedValue({
+      data: {
+        success: true,
+        data: {
+          status: 'healthy',
+          service: 'multimodal-caption-generator',
+          version: '0.1.0',
+          mock_mode: true,
+        },
+      },
+    } as never)
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={client}>

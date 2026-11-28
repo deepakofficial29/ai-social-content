@@ -11,6 +11,7 @@ def build_generation_plan(
     direct = [
         item for item in package.evidence_items
         if item.observation_type == ObservationType.DIRECT_OBSERVATION
+        and not item.uncertainty_note
     ]
     interpretations = [
         item for item in package.evidence_items
@@ -28,23 +29,32 @@ def build_generation_plan(
         if subjects
         else "Present only the directly supported context from the media"
     )
-    key_message = package.content_summary.overall_description if package.content_summary else (
-        "; ".join(supported_facts[:5]) if supported_facts else "No confirmed factual summary is available."
+    key_message = "; ".join(supported_facts[:5]) or (
+        "No sufficiently certain direct facts are available."
     )
 
-    prohibited_claims = [
-        item.value for item in interpretations
-    ] + [
-        conflict.description for conflict in package.conflicts
-    ] + [
-        item.value for item in package.evidence_items if item.uncertainty_note
-    ]
-    prohibited_claims = list(dict.fromkeys(prohibited_claims))
+    prohibited_claims = []
+    if interpretations:
+        prohibited_claims.append(
+            "Do not present model interpretations or inferences as verified facts."
+        )
+    if package.conflicts:
+        prohibited_claims.append(
+            "Do not present unresolved conflicting evidence as settled fact."
+        )
+    if any(
+        item.observation_type == ObservationType.DIRECT_OBSERVATION
+        and item.uncertainty_note
+        for item in package.evidence_items
+    ):
+        prohibited_claims.append(
+            "Do not treat direct observations marked uncertain as verified facts."
+        )
 
     structure = ["Lead with a confirmed observation"]
     if visual_context:
         structure.append("Add only relevant directly supported context")
-    if package.transcription_evidence_ids:
+    if any(evidence_id in evidence_ids for evidence_id in package.transcription_evidence_ids):
         structure.append("Reference transcript excerpts only as quoted or clearly attributed speech")
     if config.cta_enabled:
         structure.append("Finish with a concise, factual CTA")

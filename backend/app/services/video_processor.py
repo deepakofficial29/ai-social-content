@@ -229,7 +229,7 @@ def _extract_scene_frames(
         ffmpeg, "-y",
         "-i", video_path,
         "-vf", vf,
-        "-vsync", "vfr",
+        "-fps_mode", "vfr",
         "-q:v", "3",
         out_pattern,
     ]

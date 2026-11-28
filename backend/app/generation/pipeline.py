@@ -36,7 +36,10 @@ def run_generation_pipeline(
                 original_grounding.status = revalidated.status
                 original_grounding.is_verified = revalidated.is_verified
                 original_grounding.claims = revalidated.claims
+                original_grounding.unsupported_claims = revalidated.unsupported_claims
+                original_grounding.contradicted_claims = revalidated.contradicted_claims
                 original_grounding.corrected_caption = corrected_caption
+                variant.caption_text = corrected_caption
             else:
                 original_grounding.corrected_caption = None
         original_grounding.correction_attempted = correction_attempted
@@ -46,6 +49,9 @@ def run_generation_pipeline(
             config,
             original_grounding,
         )
+
+    overall_execution_mode = variants[0].execution_mode if variants else "mock"
+    status = "fallback" if overall_execution_mode == "fallback" else "complete"
 
     package_row = repo.get_evidence_package(db, collection_id)
     request = GenerationRequest(
@@ -59,7 +65,8 @@ def run_generation_pipeline(
         quality=quality_by_variant,
         provider=provider,
         model_id=model_id,
-        status="complete",
+        execution_mode=overall_execution_mode,
+        status=status,
         warnings=warnings,
     )
     repo.save_generation_config(db, collection_id, config)

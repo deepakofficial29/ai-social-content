@@ -1,0 +1,24 @@
+[
+  {
+    "sample_id": "REAL_001",
+    "media_type": "image",
+    "media_reference": "Replace with the exact source URL or internal fixture record.",
+    "fixture_path": "fixtures/real/image/REAL_001.jpg",
+    "license": "Replace with the exact license or written permission.",
+    "source": "external",
+    "observable_facts": [
+      "Replace with manually verified visible facts."
+    ],
+    "contextual_information": [
+      "Replace with verified context supplied by the dataset owner."
+    ],
+    "avoid_claims": [
+      "Replace with unsupported identities, locations or events."
+    ],
+    "expected_objective": "engagement",
+    "expected_audience": "general",
+    "evaluation_notes": "Document why this fixture belongs in the benchmark.",
+    "reference_caption": null,
+    "human_review_required": true
+  }
+]

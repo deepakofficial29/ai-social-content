@@ -22,7 +22,6 @@ from app.evidence.normalizers import (
 from app.evidence.quality import assess_quality, build_grounded_summary
 from app.schemas.evidence import MediaEvidence
 from app.schemas.unified_evidence import UnifiedMediaEvidence
-from app.pipelines.understanding_pipeline import run_understanding_pipeline
 
 
 def build_unified_evidence(
@@ -44,10 +43,14 @@ def build_unified_evidence(
 
     if source.all_extracted_text:
         media_id = source.image_observations[0].media_id if source.image_observations else "unknown"
+        provider = source.image_observations[0].provider if source.image_observations else ""
+        model_id = source.image_observations[0].model_version if source.image_observations else ""
         items.extend(normalize_ocr_evidence(
             source.all_extracted_text,
             media_id,
             source.collection_id,
+            provider=provider,
+            model_id=model_id,
         ))
 
     if source.video_observation:
@@ -61,6 +64,12 @@ def build_unified_evidence(
             source.collection_id,
             media_type=media_type,
         ))
+
+    if not items and source.processing_status != "failed":
+        source.processing_status = "failed"
+        message = "Evidence validation failed: no evidence items were derived from provider output."
+        if message not in source.processing_errors:
+            source.processing_errors.append(message)
 
     relationships = detect_duplicate_relationships(items)
     relationships.extend(detect_cross_modal_relationships(items))
@@ -76,13 +85,13 @@ def build_unified_evidence(
     )
     summary = build_grounded_summary(items, conflicts)
 
-    asset_ids = []
+    asset_ids = list(source.asset_ids)
     for item in items:
         if item.source.media_id not in asset_ids:
             asset_ids.append(item.source.media_id)
 
     package_status = "complete"
-    if source.processing_status == "failed":
+    if source.processing_status == "failed" or not items:
         package_status = "failed"
     elif source.processing_status == "partial" or source.processing_errors:
         package_status = "partial"
@@ -105,7 +114,9 @@ def build_unified_evidence(
         processing_status=package_status,
         processed_at=datetime.now(timezone.utc),
         warnings=source.processing_errors,
+        errors=source.processing_errors if package_status == "failed" else [],
         providers_used=source.providers_used,
+        provider_failures=source.provider_failures,
         source_media_evidence=source.model_dump(mode="json"),
     )
     return package
@@ -125,6 +136,8 @@ def run_evidence_pipeline(
     stored = repo.get_collection(db, collection_id)
     if not stored:
         return None
+
+    from app.pipelines.understanding_pipeline import run_understanding_pipeline
 
     source = run_understanding_pipeline(collection_id, db)
     package = build_unified_evidence(source)

@@ -17,6 +17,8 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
+from app.schemas.evidence import ProviderFailure
+
 
 SCHEMA_VERSION = "1"
 
@@ -108,6 +110,7 @@ class EvidenceSource(BaseModel):
     # Provider provenance
     provider: str = ""
     model_id: str = ""
+    execution_mode: Optional[str] = None
     processing_job_id: Optional[str] = None
 
 
@@ -293,6 +296,7 @@ class UnifiedMediaEvidence(BaseModel):
     processed_at: Optional[datetime] = None
     warnings: List[str] = []
     errors: List[str] = []
+    provider_failures: List[ProviderFailure] = []
 
     # Provenance
     providers_used: List[str] = []

@@ -52,7 +52,16 @@ def _source(
     frame_index: Optional[int] = None,
     audio_start: Optional[float] = None,
     audio_end: Optional[float] = None,
+    execution_mode: Optional[str] = None,
 ) -> EvidenceSource:
+    mode = execution_mode
+    if not mode:
+        if provider == "mock":
+            mode = "mock"
+        elif provider.startswith("hf-local"):
+            mode = "local"
+        elif provider in {"gemini", "gemini-flash", "openai", "openai-vision", "openai-whisper", "hf-hosted", "open-source", "huggingface"}:
+            mode = "hosted"
     return EvidenceSource(
         media_id=media_id,
         collection_id=collection_id,
@@ -66,6 +75,7 @@ def _source(
         audio_end_seconds=audio_end,
         provider=provider,
         model_id=model_id,
+        execution_mode=mode,
     )
 
 

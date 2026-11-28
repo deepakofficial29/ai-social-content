@@ -82,6 +82,7 @@ class ImageObservation(BaseModel):
     confidence: ConfidenceLevel = ConfidenceLevel.MEDIUM
     provider: str = ""
     model_version: str = ""
+    execution_mode: Optional[str] = None
     processing_time_ms: Optional[int] = None
     warnings: List[str] = []
 
@@ -117,11 +118,12 @@ class VideoObservation(BaseModel):
     has_audio: bool = False
     audio_description: Optional[str] = None
 
-    # Provenance
+    # Video Provenance
     frames_analysed: int = 0
     total_duration_seconds: Optional[float] = None
     provider: str = ""
     model_version: str = ""
+    execution_mode: Optional[str] = None
     processing_time_ms: Optional[int] = None
     warnings: List[str] = []
 
@@ -153,8 +155,21 @@ class TranscriptionResult(BaseModel):
     is_code_mixed: bool = False
     provider: str = ""
     model_version: str = ""
+    execution_mode: Optional[str] = None
     processing_time_ms: Optional[int] = None
     warnings: List[str] = []
+
+
+class ProviderFailure(BaseModel):
+    """Sanitized, modality-specific provider failure details."""
+
+    modality: str
+    provider: str
+    model_id: str
+    http_status: Optional[int] = None
+    category: str
+    retryable: bool = False
+    message: str
 
 
 class AudioObservation(BaseModel):
@@ -175,6 +190,7 @@ class AudioObservation(BaseModel):
     general_summary: Optional[str] = None
     provider: str = ""
     model_version: str = ""
+    execution_mode: Optional[str] = None
     processing_time_ms: Optional[int] = None
     warnings: List[str] = []
 
@@ -201,12 +217,14 @@ class MediaEvidence(BaseModel):
     # Identity
     collection_id: str
     collection_type: str  # single | carousel | video | audio
+    asset_ids: List[str] = []
 
     # Image evidence (ordered by sequence_index for carousels)
     image_observations: List[ImageObservation] = []
 
     # Video evidence
     video_observation: Optional[VideoObservation] = None
+    source_has_audio: Optional[bool] = None
 
     # Audio evidence
     transcription: Optional[TranscriptionResult] = None
@@ -219,6 +237,7 @@ class MediaEvidence(BaseModel):
     processing_status: str = "pending"
     processed_at: Optional[datetime] = None
     processing_errors: List[str] = []
+    provider_failures: List[ProviderFailure] = []
 
     # Evidence quality indicators
     has_visual_evidence: bool = False

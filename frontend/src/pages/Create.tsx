@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, UploadCloud, X } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { uploadMedia } from '../api/media'
 import { runUnderstanding } from '../api/evidence'
 
@@ -19,6 +19,7 @@ export default function Create() {
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState(0)
   const [uploadController, setUploadController] = useState<AbortController>()
+  const [uploadedCollectionId, setUploadedCollectionId] = useState('')
 
   const addFiles = (incoming: FileList | File[]) => {
     const next = Array.from(incoming)
@@ -54,11 +55,13 @@ export default function Create() {
     }
     setBusy(true)
     setProgress(0)
+    setUploadedCollectionId('')
     const controller = new AbortController()
     setUploadController(controller)
     setError('')
     try {
       const result = await uploadMedia(files, setProgress, controller.signal)
+      setUploadedCollectionId(result.collection_id)
       await runUnderstanding(result.collection_id)
       navigate(`/evidence/${result.collection_id}`)
     } catch (reason) {
@@ -101,6 +104,11 @@ export default function Create() {
       </section>
 
       {error && <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
+      {error && uploadedCollectionId && (
+        <Link className="btn-secondary inline-flex" to={`/evidence/${uploadedCollectionId}`}>
+          Review uploaded media and retry understanding
+        </Link>
+      )}
 
       {files.length > 0 && (
         <section className="panel p-5">

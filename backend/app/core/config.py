@@ -10,7 +10,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=str(Path(__file__).resolve().parent.parent.parent / ".env"),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
@@ -49,19 +49,28 @@ class Settings(BaseSettings):
     FFMPEG_PATH: str = "ffmpeg"
     FFPROBE_PATH: str = "ffprobe"
 
-    # CORS
-    CORS_ORIGINS: List[str] = ["http://localhost:3000", "http://localhost:5173"]
+    # CORS – explicitly support localhost and 127.0.0.1 for local frontend dev
+    CORS_ORIGINS: List[str] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:8080",
+        "http://127.0.0.1:8080",
+    ]
 
     # ---------------------------------------------------------------------------
-    # AI Provider selection
+    # AI Provider selection (Defaults prioritize open-source architecture)
     # ---------------------------------------------------------------------------
-    VISION_PROVIDER: str = "gemini"
-    VIDEO_PROVIDER: str = "gemini"
-    AUDIO_TRANSCRIPTION_PROVIDER: str = "openai-whisper"
-    AUDIO_UNDERSTANDING_PROVIDER: str = "gemini"
+    VISION_PROVIDER: str = "hf-hosted"
+    VIDEO_PROVIDER: str = "hf-hosted"
+    AUDIO_TRANSCRIPTION_PROVIDER: str = "hf-hosted"
+    AUDIO_UNDERSTANDING_PROVIDER: str = "hf-hosted"
+    TEXT_GENERATION_PROVIDER: str = "hf-hosted"
 
     # Gemini
     GEMINI_API_KEY: str = ""
+    GEMINI_ALTERNATIVE_MODEL: str = "gemini-3.6-flash"
     GEMINI_VISION_MODEL: str = "gemini-2.0-flash"
     GEMINI_VIDEO_MODEL: str = "gemini-2.0-flash"
     GEMINI_AUDIO_MODEL: str = "gemini-2.0-flash"
@@ -69,8 +78,23 @@ class Settings(BaseSettings):
     # OpenAI
     OPENAI_API_KEY: str = ""
     OPENAI_WHISPER_MODEL: str = "whisper-1"
-    TEXT_GENERATION_PROVIDER: str = "gemini"
+    OPENAI_VISION_MODEL: str = "gpt-4o-mini"
+    OPENAI_TEXT_MODEL: str = "gpt-4o-mini"
     GEMINI_TEXT_MODEL: str = "gemini-2.0-flash"
+
+    # ---------------------------------------------------------------------------
+    # Open-Source & Hugging Face Provider settings (Phase 11)
+    # ---------------------------------------------------------------------------
+    HUGGINGFACE_API_KEY: str = ""
+    HF_TOKEN: str = ""
+    HF_EXECUTION_MODE: str = "auto"  # auto | hosted | local
+    HF_VISION_MODEL: str = "Qwen/Qwen2-VL-2B-Instruct"
+    HF_TEXT_MODEL: str = "Qwen/Qwen2.5-1.5B-Instruct"
+    HF_AUDIO_MODEL: str = "openai/whisper-tiny"
+    HF_API_BASE_URL: str = "https://router.huggingface.co/hf-inference/models"
+    OPEN_SOURCE_BASE_URL: str = ""
+    OPEN_SOURCE_DEVICE: str = "cpu"
+    OPEN_SOURCE_PRECISION: str = "float32"
 
     # ---------------------------------------------------------------------------
     # Video processing limits
@@ -102,6 +126,10 @@ class Settings(BaseSettings):
         if self.is_production and self.MOCK_AI_PROVIDERS:
             raise ValueError("MOCK_AI_PROVIDERS must not be enabled in production.")
         return self
+
+    @property
+    def hf_api_token(self) -> str:
+        return self.HUGGINGFACE_API_KEY or self.HF_TOKEN
 
     @property
     def max_upload_size_bytes(self) -> int:

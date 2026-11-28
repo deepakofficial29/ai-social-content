@@ -3,7 +3,7 @@
 import json
 
 from app.schemas.generation import GenerationConfig, GenerationPlan
-from app.schemas.unified_evidence import UnifiedMediaEvidence
+from app.schemas.unified_evidence import ObservationType, UnifiedMediaEvidence
 
 
 def build_caption_prompt(
@@ -21,6 +21,8 @@ def build_caption_prompt(
             "source": item.source.model_dump(mode="json"),
         }
         for item in package.evidence_items
+        if item.observation_type == ObservationType.DIRECT_OBSERVATION
+        and not item.uncertainty_note
     ]
     allowed = {
         "platform": config.platform.value,
@@ -47,7 +49,9 @@ def build_caption_prompt(
         "Create grounded social captions using ONLY this evidence package. "
         "Do not invent people, identities, locations, objects, actions, events, numbers, statistics, "
         "products, emotional claims, or context absent from the evidence.\n\n"
-        "Every factual claim must be attributable to evidence IDs. Preserve uncertainty and contradictions.\n"
+        "Use only the direct observations listed below; do not use interpretations or inferences as facts. "
+        "Observations carrying uncertainty notes have been omitted and must not be used as independent facts. "
+        "Every factual claim must be attributable to evidence IDs. Preserve contradictions.\n"
         "Do not resolve conflicts by selecting the highest-confidence source.\n"
         "Return ONLY valid JSON with this shape:\n"
         '{\"variants\":[{\"approach\":\"direct|storytelling|engagement\",\"caption_text\":\"...\",'

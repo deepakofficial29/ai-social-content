@@ -19,6 +19,9 @@ from app.database.models import (
     CaptionVariantRecord,
     GroundingResultRecord,
     CaptionQualityResultRecord,
+    EvaluationRunRecord,
+    EvaluationSampleResultRecord,
+    EvaluationComparisonRecord,
     MediaAsset,
     MediaCollection,
     ProcessingJob,
@@ -30,6 +33,11 @@ from app.schemas.generation import (
     GenerationRequest,
     GroundingResult,
     QualityResult,
+)
+from app.schemas.evaluation import (
+    EvaluationComparison,
+    EvaluationRun,
+    EvaluationSampleResult,
 )
 
 
@@ -298,3 +306,76 @@ def list_all_generation_requests(db: Session) -> List[GenerationRequest]:
         GenerationRequestRecord.created_at.desc()
     ).all()
     return [GenerationRequest.model_validate_json(row.request_json) for row in rows]
+
+
+# ---------------------------------------------------------------------------
+# Phase 9 AI evaluation
+# ---------------------------------------------------------------------------
+
+def save_evaluation_run(db: Session, run: EvaluationRun) -> EvaluationRunRecord:
+    existing = db.get(EvaluationRunRecord, run.run_id)
+    if existing:
+        existing.provider = run.provider
+        existing.model_id = run.model_id
+        existing.result_type = run.result_type
+        existing.run_json = run.model_dump_json()
+        db.query(EvaluationSampleResultRecord).filter(
+            EvaluationSampleResultRecord.run_id == run.run_id
+        ).delete(synchronize_session=False)
+        db.flush()
+        row = existing
+    else:
+        row = EvaluationRunRecord(
+            id=run.run_id,
+            provider=run.provider,
+            model_id=run.model_id,
+            result_type=run.result_type,
+            run_json=run.model_dump_json(),
+        )
+        db.add(row)
+    db.flush()
+    for sample in run.sample_results:
+        db.add(EvaluationSampleResultRecord(
+            run_id=run.run_id,
+            sample_id=sample.sample_id,
+            status=sample.status,
+            result_json=sample.model_dump_json(),
+        ))
+    db.flush()
+    return row
+
+
+def get_evaluation_run(db: Session, run_id: str) -> Optional[EvaluationRun]:
+    row = db.get(EvaluationRunRecord, run_id)
+    if not row:
+        return None
+    return EvaluationRun.model_validate_json(row.run_json)
+
+
+def list_evaluation_runs(db: Session) -> List[EvaluationRun]:
+    rows = db.query(EvaluationRunRecord).order_by(
+        EvaluationRunRecord.created_at.desc()
+    ).all()
+    return [EvaluationRun.model_validate_json(row.run_json) for row in rows]
+
+
+def list_evaluation_samples(db: Session, run_id: str) -> List[EvaluationSampleResult]:
+    rows = db.query(EvaluationSampleResultRecord).filter(
+        EvaluationSampleResultRecord.run_id == run_id
+    ).order_by(EvaluationSampleResultRecord.created_at.asc()).all()
+    return [
+        EvaluationSampleResult.model_validate_json(row.result_json)
+        for row in rows
+    ]
+
+
+def save_evaluation_comparison(db: Session, comparison: EvaluationComparison) -> EvaluationComparisonRecord:
+    row = EvaluationComparisonRecord(
+        id=comparison.comparison_id,
+        run_ids_json=json.dumps(comparison.run_ids),
+        providers_json=json.dumps(comparison.providers),
+        comparison_json=comparison.model_dump_json(),
+    )
+    db.add(row)
+    db.flush()
+    return row

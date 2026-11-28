@@ -1,7 +1,6 @@
 """Google Gemini provider — vision, video, and audio understanding.
 
-Uses the google-generativeai SDK (google-genai package).
-Model: gemini-2.0-flash (current stable Flash model as of 2025).
+Uses the google-genai SDK.
 
 Configuration (via .env):
   GEMINI_API_KEY      — required
@@ -13,14 +12,20 @@ If GEMINI_API_KEY is missing the provider raises ProviderConfigError on
 first use.  The application starts normally; only AI calls fail.
 """
 
-import base64
 import json
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
+from app.providers.gemini.client import (
+    _sdk,
+    delete_uploaded_file,
+    generate_content,
+    get_client,
+    upload_file,
+)
 from app.providers.base import (
     AudioTranscriptionProvider,
     AudioUnderstandingProvider,
@@ -63,24 +68,7 @@ def _get_api_key() -> str:
     return key
 
 
-def _get_client():
-    """Return a configured google.generativeai GenerativeModel client."""
-    try:
-        import google.generativeai as genai  # type: ignore
-    except ImportError:
-        raise ProviderConfigError(
-            _PROVIDER_NAME,
-            "google-generativeai package is not installed. "
-            "Run: pip install google-generativeai",
-        )
-    genai.configure(api_key=_get_api_key())
-    return genai
-
-
-def _model(name: str):
-    genai = _get_client()
-    import google.generativeai as genai_mod  # type: ignore
-    return genai_mod.GenerativeModel(name)
+_get_client = get_client
 
 
 def _vision_model_name() -> str:
@@ -265,42 +253,41 @@ class GeminiVisionProvider(VisionProvider):
             return False
 
     def analyse(self, request: VisionRequest) -> List[ImageObservation]:
-        import google.generativeai as genai  # type: ignore
-
-        _get_client()  # validates key + import
+        client = _get_client()
         model_name = _vision_model_name()
-        model = _model(model_name)
 
         observations: List[ImageObservation] = []
 
         if len(request.images) == 1:
-            observations.append(self._analyse_single(model, request.images[0], model_name))
+            observations.append(self._analyse_single(client, request.images[0], model_name))
         else:
-            observations.extend(self._analyse_carousel(model, request, model_name))
+            observations.extend(self._analyse_carousel(client, request, model_name))
 
         return observations
 
-    def _analyse_single(self, model, image_input, model_name: str) -> ImageObservation:
-        import google.generativeai as genai  # type: ignore
-
+    def _analyse_single(self, client, image_input, model_name: str) -> ImageObservation:
+        _, types = _sdk()
         start = time.monotonic()
-        try:
-            image_part = {"mime_type": image_input.mime_type, "data": image_input.data}
-            response = model.generate_content(
-                [_IMAGE_ANALYSIS_PROMPT, image_part],
-                generation_config={"temperature": 0.1},
-                request_options={"timeout": 60},
-            )
-        except Exception as exc:
-            raise ProviderError(_PROVIDER_NAME, f"Gemini API call failed: {exc}", retryable=True)
+        image_part = types.Part.from_bytes(
+            data=image_input.data,
+            mime_type=image_input.mime_type,
+        )
+        response = generate_content(
+            client,
+            model_name,
+            [_IMAGE_ANALYSIS_PROMPT, image_part],
+            temperature=0.1,
+            timeout_seconds=60,
+            operation="image analysis",
+        )
 
         elapsed_ms = int((time.monotonic() - start) * 1000)
         data = _parse_json_response(response.text, _PROVIDER_NAME)
         return _parse_image_observation(data, image_input.media_id, image_input.sequence_index, model_name, elapsed_ms)
 
-    def _analyse_carousel(self, model, request: VisionRequest, model_name: str) -> List[ImageObservation]:
+    def _analyse_carousel(self, client, request: VisionRequest, model_name: str) -> List[ImageObservation]:
         """Send all carousel images in one API call to preserve sequence context."""
-        import google.generativeai as genai  # type: ignore
+        _, types = _sdk()
 
         # Build a multi-image prompt
         n = len(request.images)
@@ -317,17 +304,17 @@ class GeminiVisionProvider(VisionProvider):
 
         parts = [prompt]
         for img in sorted(request.images, key=lambda x: x.sequence_index):
-            parts.append({"mime_type": img.mime_type, "data": img.data})
+            parts.append(types.Part.from_bytes(data=img.data, mime_type=img.mime_type))
 
         start = time.monotonic()
-        try:
-            response = model.generate_content(
-                parts,
-                generation_config={"temperature": 0.1},
-                request_options={"timeout": 120},
-            )
-        except Exception as exc:
-            raise ProviderError(_PROVIDER_NAME, f"Gemini carousel API call failed: {exc}", retryable=True)
+        response = generate_content(
+            client,
+            model_name,
+            parts,
+            temperature=0.1,
+            timeout_seconds=120,
+            operation="carousel analysis",
+        )
 
         elapsed_ms = int((time.monotonic() - start) * 1000)
 
@@ -391,9 +378,7 @@ class GeminiVideoProvider(VideoUnderstandingProvider):
             return False
 
     def analyse(self, request: VideoRequest) -> VideoObservation:
-        import google.generativeai as genai  # type: ignore
-
-        _get_client()
+        client = _get_client()
         model_name = _video_model_name()
 
         file_path = Path(request.file_path)
@@ -402,27 +387,24 @@ class GeminiVideoProvider(VideoUnderstandingProvider):
 
         start = time.monotonic()
 
-        # Upload via File API
-        try:
-            uploaded = genai.upload_file(str(file_path), mime_type=f"video/{request.extension}")
-        except Exception as exc:
-            raise ProviderError(_PROVIDER_NAME, f"Gemini file upload failed: {exc}", retryable=True)
+        uploaded = upload_file(
+            client,
+            file_path,
+            timeout_seconds=300,
+            operation="video understanding",
+        )
 
         try:
-            model = _model(model_name)
-            response = model.generate_content(
+            response = generate_content(
+                client,
+                model_name,
                 [_VIDEO_ANALYSIS_PROMPT, uploaded],
-                generation_config={"temperature": 0.1},
-                request_options={"timeout": 300},
+                temperature=0.1,
+                timeout_seconds=300,
+                operation="video understanding",
             )
-        except Exception as exc:
-            raise ProviderError(_PROVIDER_NAME, f"Gemini video analysis failed: {exc}", retryable=True)
         finally:
-            # Clean up uploaded file from Gemini servers
-            try:
-                genai.delete_file(uploaded.name)
-            except Exception:
-                pass
+            delete_uploaded_file(client, uploaded)
 
         elapsed_ms = int((time.monotonic() - start) * 1000)
         data = _parse_json_response(response.text, _PROVIDER_NAME)
@@ -438,6 +420,7 @@ class GeminiVideoProvider(VideoUnderstandingProvider):
             total_duration_seconds=request.duration_seconds,
             provider=_PROVIDER_NAME,
             model_version=model_name,
+            execution_mode="hosted",
             processing_time_ms=elapsed_ms,
             warnings=data.get("warnings", []),
         )
@@ -459,9 +442,7 @@ class GeminiAudioUnderstandingProvider(AudioUnderstandingProvider):
             return False
 
     def analyse(self, request: AudioUnderstandingRequest) -> AudioObservation:
-        import google.generativeai as genai  # type: ignore
-
-        _get_client()
+        client = _get_client()
         model_name = _audio_model_name()
 
         file_path = Path(request.file_path)
@@ -470,25 +451,24 @@ class GeminiAudioUnderstandingProvider(AudioUnderstandingProvider):
 
         start = time.monotonic()
 
-        try:
-            uploaded = genai.upload_file(str(file_path))
-        except Exception as exc:
-            raise ProviderError(_PROVIDER_NAME, f"Gemini audio upload failed: {exc}", retryable=True)
+        uploaded = upload_file(
+            client,
+            file_path,
+            timeout_seconds=120,
+            operation="audio understanding",
+        )
 
         try:
-            model = _model(model_name)
-            response = model.generate_content(
+            response = generate_content(
+                client,
+                model_name,
                 [_AUDIO_UNDERSTANDING_PROMPT, uploaded],
-                generation_config={"temperature": 0.1},
-                request_options={"timeout": 120},
+                temperature=0.1,
+                timeout_seconds=120,
+                operation="audio understanding",
             )
-        except Exception as exc:
-            raise ProviderError(_PROVIDER_NAME, f"Gemini audio analysis failed: {exc}", retryable=True)
         finally:
-            try:
-                genai.delete_file(uploaded.name)
-            except Exception:
-                pass
+            delete_uploaded_file(client, uploaded)
 
         elapsed_ms = int((time.monotonic() - start) * 1000)
         data = _parse_json_response(response.text, _PROVIDER_NAME)
@@ -505,6 +485,7 @@ class GeminiAudioUnderstandingProvider(AudioUnderstandingProvider):
             general_summary=data.get("general_summary"),
             provider=_PROVIDER_NAME,
             model_version=model_name,
+            execution_mode="hosted",
             processing_time_ms=elapsed_ms,
             warnings=data.get("warnings", []),
         )
@@ -526,36 +507,32 @@ class GeminiTranscriptionProvider(AudioTranscriptionProvider):
             return False
 
     def transcribe(self, request: TranscriptionRequest) -> TranscriptionResult:
-        import google.generativeai as genai  # type: ignore
-
-        _get_client()
-        model_name = _audio_model_name()
-
         file_path = Path(request.file_path)
         if not file_path.exists():
             raise ProviderError(_PROVIDER_NAME, f"Audio file not found: {request.file_path}")
 
+        client = _get_client()
+        model_name = _audio_model_name()
         start = time.monotonic()
 
-        try:
-            uploaded = genai.upload_file(str(file_path))
-        except Exception as exc:
-            raise ProviderError(_PROVIDER_NAME, f"Gemini audio upload failed: {exc}", retryable=True)
+        uploaded = upload_file(
+            client,
+            file_path,
+            timeout_seconds=120,
+            operation="audio transcription",
+        )
 
         try:
-            model = _model(model_name)
-            response = model.generate_content(
+            response = generate_content(
+                client,
+                model_name,
                 [_AUDIO_TRANSCRIPTION_PROMPT, uploaded],
-                generation_config={"temperature": 0.0},
-                request_options={"timeout": 120},
+                temperature=0.0,
+                timeout_seconds=120,
+                operation="audio transcription",
             )
-        except Exception as exc:
-            raise ProviderError(_PROVIDER_NAME, f"Gemini transcription failed: {exc}", retryable=True)
         finally:
-            try:
-                genai.delete_file(uploaded.name)
-            except Exception:
-                pass
+            delete_uploaded_file(client, uploaded)
 
         elapsed_ms = int((time.monotonic() - start) * 1000)
         data = _parse_json_response(response.text, _PROVIDER_NAME)
@@ -581,6 +558,7 @@ class GeminiTranscriptionProvider(AudioTranscriptionProvider):
             is_code_mixed=data.get("is_code_mixed", False),
             provider=_PROVIDER_NAME,
             model_version=model_name,
+            execution_mode="hosted",
             processing_time_ms=elapsed_ms,
             warnings=data.get("warnings", []),
         )

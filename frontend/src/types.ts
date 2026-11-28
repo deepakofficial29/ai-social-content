@@ -40,6 +40,7 @@ export interface EvidenceSource {
   audio_end_seconds?: number
   provider: string
   model_id: string
+  execution_mode?: 'mock' | 'local' | 'hosted' | 'fallback' | 'failed' | string
 }
 
 export interface EvidenceItem {
@@ -79,8 +80,20 @@ export interface EvidencePackage {
   content_summary?: Record<string, unknown>
   processing_status: string
   warnings: string[]
+  errors?: string[]
+  provider_failures?: ProviderFailure[]
   providers_used: string[]
   package_version?: number
+}
+
+export interface ProviderFailure {
+  modality: string
+  provider: string
+  model_id: string
+  http_status?: number | null
+  category: string
+  retryable: boolean
+  message: string
 }
 
 export interface GenerationConfig {
@@ -117,6 +130,7 @@ export interface CaptionVariant {
   evidence_ids: string[]
   provider: string
   model_id: string
+  execution_mode?: 'mock' | 'local' | 'hosted' | 'fallback' | 'failed' | string
 }
 
 export interface GroundingResult {
@@ -166,4 +180,59 @@ export interface GenerationRequest {
   status: string
   warnings: string[]
   created_at: string
+}
+
+export interface EvaluationSample {
+  sample_id: string
+  media_type: string
+  media_reference: string
+  observable_facts: string[]
+  contextual_information: string[]
+  avoid_claims: string[]
+  expected_objective: string
+  expected_audience: string
+  evaluation_notes: string
+  reference_caption?: string
+  source: 'manual' | 'synthetic' | 'external'
+}
+
+export interface EvaluationSampleResult {
+  sample_id: string
+  metrics: {
+    grounding_rate: number
+    hallucination_rate: number
+    semantic_relevance: number
+    context_relevance: number
+    instruction_adherence: number
+    caption_diversity: number
+    factual_claim_count: number
+    supported_claim_count: number
+    unsupported_claim_count: number
+    contradicted_claim_count: number
+  }
+  generated_variants: Array<Record<string, unknown>>
+  grounding: Record<string, unknown>
+  latency_ms?: number
+  status: string
+  error?: string
+  execution_mode?: 'mock' | 'local' | 'hosted' | 'fallback' | 'failed' | string
+  dataset_type?: 'synthetic' | 'real' | string
+  actual_provider?: string
+  actual_model?: string
+}
+
+export interface EvaluationRun {
+  run_id: string
+  provider: string
+  model_id: string
+  config: Record<string, unknown>
+  result_type: 'real' | 'mock' | string
+  started_at: string
+  completed_at?: string
+  sample_results: EvaluationSampleResult[]
+  aggregate_metrics: Record<string, number>
+  execution_mode?: 'mock' | 'local' | 'hosted' | 'failed' | string
+  dataset_type?: 'synthetic' | 'real' | string
+  actual_provider?: string
+  actual_model?: string
 }

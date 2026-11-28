@@ -6,6 +6,7 @@ import MediaLibrary from './pages/MediaLibrary'
 import EvidenceReview from './pages/EvidenceReview'
 import CaptionStudio from './pages/CaptionStudio'
 import History from './pages/History'
+import Evaluation from './pages/Evaluation'
 
 export default function App() {
   return (
@@ -17,6 +18,7 @@ export default function App() {
         <Route path="/evidence/:collectionId" element={<EvidenceReview />} />
         <Route path="/studio/:collectionId" element={<CaptionStudio />} />
         <Route path="/history" element={<History />} />
+        <Route path="/evaluation" element={<Evaluation />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

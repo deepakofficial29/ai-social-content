@@ -12,6 +12,13 @@ services:
       FFPROBE_PATH: ffprobe
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      HUGGINGFACE_API_KEY: ${HUGGINGFACE_API_KEY:-}
+      HF_TOKEN: ${HF_TOKEN:-}
+      HF_EXECUTION_MODE: ${HF_EXECUTION_MODE:-hosted}
+      HF_VISION_MODEL: ${HF_VISION_MODEL:-google/siglip-base-patch16-224}
+      HF_TEXT_MODEL: ${HF_TEXT_MODEL:-Qwen/Qwen2.5-1.5B-Instruct}
+      HF_AUDIO_MODEL: ${HF_AUDIO_MODEL:-openai/whisper-tiny}
+      OPEN_SOURCE_BASE_URL: ${OPEN_SOURCE_BASE_URL:-}
     volumes:
       - backend_data:/app/data
       - media_data:/app/storage

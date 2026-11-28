@@ -18,6 +18,7 @@ from app.schemas.evidence import (
     ExtractedText,
     ImageObservation,
     MediaEvidence,
+    ProviderFailure,
 )
 from app.schemas.provider_requests import ImageInput, VisionRequest
 from app.storage.local_storage import LocalStorage
@@ -66,6 +67,12 @@ def analyse_images(
     storage = _get_storage()
     provider_name = settings.VISION_PROVIDER
     errors: List[str] = []
+    provider_failures: List[ProviderFailure] = []
+    model_id = (
+        settings.GEMINI_VISION_MODEL
+        if provider_name.startswith("gemini")
+        else provider_name
+    )
 
     # Load image bytes from storage
     image_inputs: List[ImageInput] = []
@@ -104,19 +111,55 @@ def analyse_images(
         observations = provider.analyse(request)
     except ProviderConfigError as exc:
         logger.warning("Vision provider not configured: %s", exc)
+        provider_failures.append(ProviderFailure(
+            modality="image",
+            provider=provider_name,
+            model_id=model_id,
+            http_status=exc.http_status,
+            category=exc.category,
+            retryable=exc.retryable,
+            message=exc.message,
+        ))
         return MediaEvidence(
             collection_id=collection_id,
             collection_type=collection_type,
             processing_status="failed",
             processing_errors=[str(exc)],
+            provider_failures=provider_failures,
         )
     except ProviderError as exc:
         logger.error("Vision provider error: %s", exc)
+        provider_failures.append(ProviderFailure(
+            modality="image",
+            provider=provider_name,
+            model_id=model_id,
+            http_status=exc.http_status,
+            category=exc.category,
+            retryable=exc.retryable,
+            message=exc.message,
+        ))
         return MediaEvidence(
             collection_id=collection_id,
             collection_type=collection_type,
             processing_status="failed",
             processing_errors=[str(exc)],
+            provider_failures=provider_failures,
+        )
+
+    if not observations:
+        message = "Vision provider returned no observations."
+        return MediaEvidence(
+            collection_id=collection_id,
+            collection_type=collection_type,
+            processing_status="failed",
+            processing_errors=[message],
+            provider_failures=[ProviderFailure(
+                modality="image",
+                provider=provider_name,
+                model_id=model_id,
+                category="empty_provider_response",
+                message=message,
+            )],
         )
 
     # Aggregate all extracted text

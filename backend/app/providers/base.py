@@ -11,18 +11,47 @@ from typing import List
 class ProviderError(Exception):
     """Raised when an AI provider call fails."""
 
-    def __init__(self, provider: str, message: str, retryable: bool = False):
+    def __init__(
+        self,
+        provider: str,
+        message: str,
+        retryable: bool = False,
+        http_status: int | None = None,
+        category: str = "provider_error",
+    ):
         self.provider = provider
         self.message = message
         self.retryable = retryable
+        self.http_status = http_status
+        self.category = category
         super().__init__(f"[{provider}] {message}")
 
 
 class ProviderConfigError(ProviderError):
     """Raised when a provider is missing required configuration (e.g. API key)."""
 
-    def __init__(self, provider: str, message: str):
-        super().__init__(provider, message, retryable=False)
+    def __init__(
+        self,
+        provider: str,
+        message: str,
+        http_status: int | None = None,
+        category: str = "configuration_error",
+    ):
+        super().__init__(
+            provider,
+            message,
+            retryable=False,
+            http_status=http_status,
+            category=category,
+        )
+
+
+def safe_provider_message(provider: str, exc: Exception, api_key: str = "") -> str:
+    """Return a provider error without credentials or large response bodies."""
+    message = str(exc).replace(api_key, "[REDACTED]").replace("\r", " ").replace("\n", " ")
+    if len(message) > 500:
+        message = message[:500] + "..."
+    return f"{provider} provider request failed: {message}"
 
 
 class VisionProvider(ABC):

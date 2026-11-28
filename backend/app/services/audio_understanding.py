@@ -23,10 +23,12 @@ from app.providers.registry import (
 from app.schemas.evidence import (
     AudioObservation,
     MediaEvidence,
+    ProviderFailure,
     TranscriptionResult,
 )
 from app.schemas.provider_requests import AudioUnderstandingRequest, TranscriptionRequest
 from app.storage.local_storage import LocalStorage
+from app.services.provider_failures import build_provider_failure
 
 logger = get_logger(__name__)
 
@@ -48,6 +50,7 @@ def analyse_audio(asset: dict, collection_id: str) -> MediaEvidence:
     """
     settings = get_settings()
     errors: List[str] = []
+    provider_failures: List[ProviderFailure] = []
 
     media_id = asset["media_id"]
     storage_key = asset["storage_key"]
@@ -66,8 +69,16 @@ def analyse_audio(asset: dict, collection_id: str) -> MediaEvidence:
 
     # --- Transcription ---
     transcription_provider_name = settings.AUDIO_TRANSCRIPTION_PROVIDER
+    transcription_model_id = (
+        settings.GEMINI_AUDIO_MODEL
+        if transcription_provider_name.startswith("gemini")
+        else transcription_provider_name
+    )
     try:
         transcription_provider = get_transcription_provider(transcription_provider_name)
+        transcription_model_id = getattr(
+            transcription_provider, "model_id", transcription_model_id
+        )
         transcription_request = TranscriptionRequest(
             file_path=str(storage_path),
             filename=asset["original_filename"],
@@ -78,14 +89,28 @@ def analyse_audio(asset: dict, collection_id: str) -> MediaEvidence:
     except ProviderConfigError as exc:
         logger.warning("Transcription provider not configured: %s", exc)
         errors.append(f"Transcription skipped: {exc}")
+        provider_failures.append(build_provider_failure(
+            exc, "audio_transcription", transcription_provider_name,
+            transcription_model_id,
+        ))
     except ProviderError as exc:
         logger.error("Transcription error for %s: %s", media_id, exc)
         errors.append(f"Transcription failed: {exc}")
+        provider_failures.append(build_provider_failure(
+            exc, "audio_transcription", transcription_provider_name,
+            transcription_model_id,
+        ))
 
     # --- General audio understanding ---
     audio_understanding_provider_name = settings.AUDIO_UNDERSTANDING_PROVIDER
+    audio_model_id = (
+        settings.GEMINI_AUDIO_MODEL
+        if audio_understanding_provider_name.startswith("gemini")
+        else audio_understanding_provider_name
+    )
     try:
         audio_provider = get_audio_understanding_provider(audio_understanding_provider_name)
+        audio_model_id = getattr(audio_provider, "model_id", audio_model_id)
         audio_request = AudioUnderstandingRequest(
             file_path=str(storage_path),
             filename=asset["original_filename"],
@@ -96,9 +121,17 @@ def analyse_audio(asset: dict, collection_id: str) -> MediaEvidence:
     except ProviderConfigError as exc:
         logger.warning("Audio understanding provider not configured: %s", exc)
         errors.append(f"Audio understanding skipped: {exc}")
+        provider_failures.append(build_provider_failure(
+            exc, "audio_understanding", audio_understanding_provider_name,
+            audio_model_id,
+        ))
     except ProviderError as exc:
         logger.error("Audio understanding error for %s: %s", media_id, exc)
         errors.append(f"Audio understanding failed: {exc}")
+        provider_failures.append(build_provider_failure(
+            exc, "audio_understanding", audio_understanding_provider_name,
+            audio_model_id,
+        ))
 
     # Determine status
     has_any = any([transcription, audio_observation])
@@ -122,6 +155,7 @@ def analyse_audio(asset: dict, collection_id: str) -> MediaEvidence:
         audio_observation=audio_observation,
         processing_status=status,
         processing_errors=errors,
+        provider_failures=provider_failures,
         has_audio_evidence=audio_observation is not None,
         has_transcription=transcription is not None and bool(transcription.full_text),
         providers_used=list(set(providers_used)),

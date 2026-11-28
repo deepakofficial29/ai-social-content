@@ -78,6 +78,11 @@ def run_understanding_pipeline(
     )
 
     evidence = _route_to_service(assets, collection_id, collection_type, media_type)
+    evidence.asset_ids = [asset.id for asset in assets]
+
+    from app.evidence.pipeline import build_unified_evidence
+
+    build_unified_evidence(evidence)
 
     # Stamp processed_at
     evidence.processed_at = datetime.now(timezone.utc)

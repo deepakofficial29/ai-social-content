@@ -156,6 +156,7 @@ class CaptionVariant(BaseModel):
     evidence_ids: List[str] = Field(default_factory=list)
     provider: str = ""
     model_id: str = ""
+    execution_mode: str = "mock"  # mock | local | hosted | fallback
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
@@ -207,6 +208,7 @@ class GenerationRequest(BaseModel):
     quality: Dict[str, QualityResult] = Field(default_factory=dict)
     provider: str = ""
     model_id: str = ""
+    execution_mode: str = "mock"  # mock | local | hosted | fallback | failed
     status: str = "complete"
     warnings: List[str] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

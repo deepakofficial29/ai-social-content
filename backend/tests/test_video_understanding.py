@@ -107,6 +107,20 @@ def test_cleanup_audio_handles_missing_file():
     cleanup_audio("/nonexistent/audio.wav")  # must not raise
 
 
+def test_scene_extraction_uses_supported_output_fps_option(tmp_path):
+    """FFmpeg 9 removed -vsync; scene extraction uses its fps_mode replacement."""
+    from app.services.video_processor import _extract_scene_frames
+
+    completed = subprocess.CompletedProcess(args=[], returncode=0, stdout=b"", stderr=b"")
+    with patch("app.services.video_processor.subprocess.run", return_value=completed) as run:
+        _extract_scene_frames("video.mp4", tmp_path, "ffmpeg", 0.3, 640, 30)
+
+    command = run.call_args.args[0]
+    assert "-fps_mode" in command
+    assert "vfr" in command
+    assert "-vsync" not in command
+
+
 # ---------------------------------------------------------------------------
 # Frame extraction — real FFmpeg tests
 # ---------------------------------------------------------------------------

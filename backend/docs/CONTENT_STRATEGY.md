@@ -7,9 +7,9 @@
 - Target audience.
 - Tone and language.
 - Media type and evidence package.
-- Direct observations and interpretations.
+- Direct observations; interpretations and inferences are excluded from claim support.
 - Contradictions and uncertainty.
 
 The plan contains the main angle, key message, audience relevance, structure, tone instructions, platform considerations, supported facts, evidence IDs, and prohibited claims.
 
-Interpretations and unresolved conflicts are not promoted to direct facts.
+Interpretations, unresolved conflicts, and direct observations with uncertainty notes are not used to support factual claims. Uncertain observations require independent verification before they can be used as facts.

@@ -280,3 +280,42 @@ class CaptionQualityResultRecord(Base):
     grounding_separate_status: Mapped[str] = mapped_column(String(32))
     quality_json: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class EvaluationRunRecord(Base):
+    __tablename__ = "evaluation_runs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(64))
+    model_id: Mapped[str] = mapped_column(String(128))
+    result_type: Mapped[str] = mapped_column(String(32), default="mock")
+    run_json: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class EvaluationSampleResultRecord(Base):
+    __tablename__ = "evaluation_sample_results"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    run_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("evaluation_runs.id"), nullable=False
+    )
+    sample_id: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(32), default="complete")
+    result_json: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    __table_args__ = (
+        Index("ix_evaluation_sample_run_id", "run_id"),
+        Index("ix_evaluation_sample_id", "sample_id"),
+    )
+
+
+class EvaluationComparisonRecord(Base):
+    __tablename__ = "evaluation_comparisons"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    run_ids_json: Mapped[str] = mapped_column(Text)
+    providers_json: Mapped[str] = mapped_column(Text)
+    comparison_json: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel
 
-from app.schemas.evidence import ConfidenceLevel, MediaEvidence
+from app.schemas.evidence import ConfidenceLevel, MediaEvidence, ProviderFailure
 
 
 class UnderstandingJobResponse(BaseModel):
@@ -29,6 +29,7 @@ class EvidenceResponse(BaseModel):
     overall_confidence: ConfidenceLevel
     providers_used: List[str]
     processing_errors: List[str]
+    provider_failures: List[ProviderFailure]
     evidence: Dict[str, Any]  # full MediaEvidence as dict
 
     @classmethod
@@ -44,5 +45,6 @@ class EvidenceResponse(BaseModel):
             overall_confidence=ev.overall_confidence,
             providers_used=ev.providers_used,
             processing_errors=ev.processing_errors,
+            provider_failures=ev.provider_failures,
             evidence=ev.model_dump(mode="json"),
         )

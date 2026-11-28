@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   BarChart3, Clock3, FolderOpen, LayoutDashboard, Plus,
   SearchCheck, Sparkles,
+  FlaskConical,
 } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { api } from '../../api/client'
@@ -11,16 +12,35 @@ const navigation = [
   { to: '/create', label: 'Create', icon: Plus },
   { to: '/media', label: 'Media Library', icon: FolderOpen },
   { to: '/history', label: 'History', icon: Clock3 },
+  { to: '/evaluation', label: 'Evaluation', icon: FlaskConical },
 ]
+
+interface HealthData {
+  status: string
+  service: string
+  version: string
+  mock_mode?: boolean
+  overall_provider_status?: 'mock_mode' | 'live_ready' | 'partially_configured' | 'missing_credentials'
+  provider_statuses?: Record<string, string>
+  providers?: Record<string, string>
+  has_credentials?: Record<string, boolean>
+}
 
 export default function AppShell() {
   const health = useQuery({
     queryKey: ['health'],
     queryFn: async () => {
-      const { data } = await api.get('/health')
-      return data.success
+      try {
+        const { data } = await api.get<{ success: boolean; data: HealthData }>('/health')
+        return data.data || null
+      } catch {
+        return null
+      }
     },
   })
+
+  const isHealthy = Boolean(health.data?.status === 'healthy')
+  const providerStatus = health.data?.overall_provider_status || (health.data?.mock_mode ? 'mock_mode' : 'missing_credentials')
 
   return (
     <div className="min-h-screen bg-canvas">
@@ -68,9 +88,31 @@ export default function AppShell() {
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur md:px-8">
           <div className="md:hidden font-semibold">Caption Studio</div>
           <div className="hidden text-sm text-slate-500 md:block">Creative workspace</div>
-          <div className="flex items-center gap-2 text-sm">
-            <span className={`h-2 w-2 rounded-full ${health.data ? 'bg-emerald-500' : health.isError ? 'bg-red-500' : 'bg-amber-400'}`} />
-            {health.isLoading ? 'Checking backend' : health.data ? 'Backend connected' : 'Backend unavailable'}
+          <div className="flex items-center gap-3 text-sm">
+            {isHealthy && providerStatus === 'mock_mode' && (
+              <span className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                MOCK / SIMULATED MODE
+              </span>
+            )}
+            {isHealthy && providerStatus === 'live_ready' && (
+              <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">
+                LIVE PROVIDERS READY
+              </span>
+            )}
+            {isHealthy && providerStatus === 'partially_configured' && (
+              <span className="inline-flex items-center rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-800">
+                PARTIAL PROVIDER CONFIG
+              </span>
+            )}
+            {isHealthy && providerStatus === 'missing_credentials' && (
+              <span className="inline-flex items-center rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-800">
+                PROVIDER NOT CONFIGURED
+              </span>
+            )}
+            <div className="flex items-center gap-2">
+              <span className={`h-2 w-2 rounded-full ${isHealthy ? 'bg-emerald-500' : health.isError ? 'bg-red-500' : 'bg-amber-400'}`} />
+              {health.isLoading ? 'Checking backend' : isHealthy ? 'Backend connected' : 'Backend unavailable'}
+            </div>
           </div>
         </header>
         <main className="mx-auto max-w-[1440px] p-4 md:p-8">
@@ -78,7 +120,7 @@ export default function AppShell() {
         </main>
       </div>
 
-      <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-4 border-t border-slate-200 bg-white px-2 py-2 md:hidden">
+      <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white px-2 py-2 md:hidden">
         {navigation.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}

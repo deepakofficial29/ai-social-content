@@ -1,26 +1,40 @@
 """Heuristic grounding validation for generated captions."""
 
 import re
-from typing import Iterable, List
+from typing import List
 
 from app.schemas.generation import (
     ClaimClassification,
     GroundingClaim,
     GroundingResult,
 )
-from app.schemas.unified_evidence import UnifiedMediaEvidence
+from app.schemas.unified_evidence import ObservationType, UnifiedMediaEvidence
 
-_FACTUAL_HINTS = (
-    "is ", "are ", "was ", "were ", "has ", "have ", "shows ", "features ",
-    "located", "person", "people", "wearing", "holding", "standing", "sitting",
-    "running", "walking", "at ", "from ", "with ", "contains ", "includes ",
-    "million", "billion", "percent", "%", "launch", "opened", "won",
+_NON_FACTUAL_STARTS = (
+    "comment ", "explore ", "follow ", "learn more", "let us know",
+    "save ", "share ", "tell us ", "what do you think",
 )
 
 
 def _sentences(text: str) -> List[str]:
     values = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
     return values or ([text.strip()] if text.strip() else [])
+
+
+def _claim_units(sentence: str) -> List[str]:
+    if sentence.rstrip().endswith("?"):
+        return [sentence]
+    parts = re.split(
+        r"\s*[,;]\s*|\s+\b(?:and|or|but|alongside)\b\s+",
+        sentence,
+        flags=re.IGNORECASE,
+    )
+    claims = [
+        re.sub(r"^(?:and|or|but|alongside)\s+", "", part.strip(), flags=re.IGNORECASE)
+        for part in parts
+        if part.strip()
+    ]
+    return claims or [sentence]
 
 
 def _normalise(text: str) -> str:
@@ -34,8 +48,9 @@ def validate_caption(
     evidence_values = {
         item.evidence_id: _normalise(item.value)
         for item in package.evidence_items
+        if item.observation_type == ObservationType.DIRECT_OBSERVATION
+        and not item.uncertainty_note
     }
-    evidence_text = " ".join(evidence_values.values())
     conflict_ids = {
         evidence_id
         for conflict in package.conflicts
@@ -47,48 +62,46 @@ def validate_caption(
     contradicted: List[str] = []
 
     for sentence in _sentences(caption):
-        normal = _normalise(sentence)
-        if not normal:
-            continue
+        for claim in _claim_units(sentence):
+            normal = _normalise(claim)
+            if not normal:
+                continue
 
-        supporting_ids = [
-            evidence_id
-            for evidence_id, value in evidence_values.items()
-            if value and (value in normal or normal in value)
-        ]
-        if not supporting_ids:
-            sentence_words = set(normal.split())
-            evidence_words = set(evidence_text.split())
-            overlap = sentence_words & evidence_words
-            if len(overlap) >= 2:
-                candidates = [
-                    evidence_id
-                    for evidence_id, value in evidence_values.items()
-                    if len(set(_normalise(value).split()) & sentence_words) >= 2
-                ]
-                supporting_ids.extend(dict.fromkeys(candidates))
+            claim_words = set(normal.split())
+            supporting_ids = []
+            for evidence_id, value in evidence_values.items():
+                if not value:
+                    continue
+                evidence_words = set(value.split())
+                overlap = claim_words & evidence_words
+                if normal in value or (
+                    claim_words and len(overlap) / len(claim_words) >= 0.4
+                ):
+                    supporting_ids.append(evidence_id)
 
-        if any(evidence_id in conflict_ids for evidence_id in supporting_ids):
-            classification = ClaimClassification.CONTRADICTED
-            contradicted.append(sentence)
-            explanation = "The claim overlaps evidence that is part of an unresolved contradiction."
-        elif supporting_ids:
-            classification = ClaimClassification.SUPPORTED
-            explanation = "The claim overlaps directly retrievable evidence."
-        elif any(hint in normal for hint in _FACTUAL_HINTS):
-            classification = ClaimClassification.UNSUPPORTED
-            unsupported.append(sentence)
-            explanation = "The sentence makes a factual or contextual claim not found in the evidence package."
-        else:
-            classification = ClaimClassification.NON_FACTUAL
-            explanation = "The sentence appears stylistic or calls for engagement rather than asserting a factual claim."
+            if any(evidence_id in conflict_ids for evidence_id in supporting_ids):
+                classification = ClaimClassification.CONTRADICTED
+                contradicted.append(claim)
+                explanation = "The claim overlaps evidence that is part of an unresolved contradiction."
+            elif supporting_ids:
+                classification = ClaimClassification.SUPPORTED
+                explanation = "The claim overlaps directly retrievable evidence."
+            elif sentence.rstrip().endswith("?") or any(
+                normal.startswith(prefix) for prefix in _NON_FACTUAL_STARTS
+            ):
+                classification = ClaimClassification.NON_FACTUAL
+                explanation = "The sentence is phrased as a question or engagement prompt."
+            else:
+                classification = ClaimClassification.UNSUPPORTED
+                unsupported.append(claim)
+                explanation = "The claim cannot be grounded in the evidence package."
 
-        claims.append(GroundingClaim(
-            claim=sentence,
-            classification=classification,
-            evidence_ids=supporting_ids,
-            explanation=explanation,
-        ))
+            claims.append(GroundingClaim(
+                claim=claim,
+                classification=classification,
+                evidence_ids=supporting_ids,
+                explanation=explanation,
+            ))
 
     is_verified = not unsupported and not contradicted
     status = "verified" if is_verified else ("contradicted" if contradicted else "unverified")
@@ -113,6 +126,9 @@ def correct_supported_caption(
     contradicted = set(original.contradicted_claims)
     kept = [
         sentence for sentence in _sentences(caption)
-        if sentence not in unsupported and sentence not in contradicted
+        if not any(
+            claim in unsupported or claim in contradicted
+            for claim in _claim_units(sentence)
+        )
     ]
     return True, " ".join(kept).strip()

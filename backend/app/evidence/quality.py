@@ -30,9 +30,18 @@ def assess_quality(
         missing_modalities.append("image")
     if source.collection_type == "video" and not source.video_observation:
         missing_modalities.append("video")
-    if source.collection_type in {"video", "audio"} and not source.transcription:
+    has_audio_input = source.collection_type == "audio"
+    if source.collection_type == "video":
+        has_audio_input = source.source_has_audio
+        if has_audio_input is None:
+            has_audio_input = (
+                source.video_observation.has_audio
+                if source.video_observation is not None
+                else True
+            )
+    if has_audio_input and not source.transcription:
         missing_modalities.append("audio_transcription")
-    if source.collection_type in {"video", "audio"} and not source.audio_observation:
+    if has_audio_input and not source.audio_observation:
         missing_modalities.append("audio_understanding")
 
     if evidence_items and direct_items:
@@ -46,8 +55,11 @@ def assess_quality(
         observation_completeness = "missing"
 
     timestamped = [i for i in evidence_items if i.source.video_start_seconds is not None or i.source.audio_start_seconds is not None]
-    timestamp_validity = "ok" if source.collection_type in {"video", "audio"} and timestamped else "not_applicable"
-    if source.collection_type in {"video", "audio"} and evidence_items and not timestamped:
+    timestamp_applies = source.collection_type == "audio" or (
+        source.collection_type == "video" and has_audio_input
+    )
+    timestamp_validity = "ok" if timestamp_applies and timestamped else "not_applicable"
+    if timestamp_applies and evidence_items and not timestamped:
         timestamp_validity = "partial"
 
     provenance_complete = all(i.source.media_id and i.source.collection_id and i.source.media_type for i in evidence_items)
